@@ -84,7 +84,7 @@ class _TicketDetailsScreenState extends State<TicketDetailsScreen> {
                             title: 'Follow-Up Added',
                             timestamp: 'Just now',
                             description: noteController.text.trim(),
-                            actor: 'Mark Joshua',
+                            actor: _incident.reportedBy,
                             isCompleted: true,
                           ),
                         );

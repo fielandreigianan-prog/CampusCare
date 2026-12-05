@@ -1,15 +1,16 @@
-import 'dart:math';
 import 'package:flutter/material.dart';
 import '../models/incident.dart';
+import '../models/user.dart';
+import '../services/firestore_service.dart';
 import '../theme/app_colors.dart';
 
 class SubmitReportScreen extends StatefulWidget {
-  final Function(IncidentReport) onReportCreated;
+  final AppUser user;
   final VoidCallback onReturnToDashboard;
 
   const SubmitReportScreen({
     super.key,
-    required this.onReportCreated,
+    required this.user,
     required this.onReturnToDashboard,
   });
 
@@ -24,14 +25,9 @@ class _SubmitReportScreenState extends State<SubmitReportScreen> {
   bool _isAnonymous = false;
   bool _isSubmitting = false;
 
-  final TextEditingController _roomController =
-      TextEditingController(text: 'Lab 3 - Software Dev Laboratory (Room 205)');
-  final TextEditingController _stationController =
-      TextEditingController(text: 'PC Station #18 / Ceiling Mount');
-  final TextEditingController _descriptionController = TextEditingController(
-    text:
-        'Projector bulb shuts off after 10 mins of continuous use. Red blinking LED indicates thermal shutdown. Software Dev 3A lecture scheduled at 1:00 PM.',
-  );
+    final TextEditingController _roomController = TextEditingController();
+    final TextEditingController _stationController = TextEditingController();
+    final TextEditingController _descriptionController = TextEditingController();
 
   final List<Map<String, dynamic>> _categories = [
     {
@@ -66,7 +62,7 @@ class _SubmitReportScreenState extends State<SubmitReportScreen> {
     },
   ];
 
-  void _handleSubmit() {
+  Future<void> _handleSubmit() async {
     if (_descriptionController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please provide an issue description.')),
@@ -75,54 +71,60 @@ class _SubmitReportScreenState extends State<SubmitReportScreen> {
     }
 
     setState(() => _isSubmitting = true);
+    final now = DateTime.now();
+    final room = _roomController.text.trim();
+    final description = _descriptionController.text.trim();
+    final newReport = IncidentReport(
+      id: 'CICT-${now.microsecondsSinceEpoch}',
+      title: '${_selectedCategory.split(' / ').first} Issue at ${room.isEmpty ? _selectedFloor : room}',
+      description: description,
+      location: 'CICT $_selectedFloor${room.isEmpty ? '' : ' • $room'}',
+      floor: _selectedFloor,
+      room: room,
+      fixture: _stationController.text.trim(),
+      category: _selectedCategory,
+      status: IncidentStatus.pending,
+      urgency: _selectedUrgency,
+      reportedBy: _isAnonymous ? 'Anonymous' : widget.user.name,
+      reporterId: widget.user.id,
+      reporterRole: widget.user.role.name,
+      isMyReport: true,
+      isAnonymous: _isAnonymous,
+      assignedTech: '',
+      timeAgo: 'Just now',
+      createdTime: now.toIso8601String(),
+      timeline: [
+        TimelineStep(
+          stepNumber: 1,
+          title: 'Ticket Created',
+          timestamp: now.toIso8601String(),
+          description: description,
+          actor: _isAnonymous ? 'Anonymous' : widget.user.name,
+          isCompleted: true,
+        ),
+      ],
+    );
 
-    Future.delayed(const Duration(milliseconds: 700), () {
+    try {
+      await FirestoreService().saveIncident(newReport);
       if (!mounted) return;
       setState(() => _isSubmitting = false);
-
-      final randomId = 'CICT-${1000 + Random().nextInt(9000)}';
-      final newReport = IncidentReport(
-        id: randomId,
-        title: '${_selectedCategory.split(' / ').first} Issue at ${_roomController.text.split('(').first.trim()}',
-        description: _descriptionController.text.trim(),
-        location: 'CICT $_selectedFloor • ${_roomController.text.trim()}',
-        floor: _selectedFloor,
-        room: _roomController.text.trim(),
-        fixture: _stationController.text.trim(),
-        category: _selectedCategory,
-        status: IncidentStatus.pending,
-        urgency: _selectedUrgency,
-        reportedBy: _isAnonymous ? 'Anonymous Student' : 'Mark Joshua',
-        reporterRole: 'Student • BSIT-3B',
-        isMyReport: true,
-        isAnonymous: _isAnonymous,
-        assignedTech: 'Facilities Dispatch Duty Tech',
-        timeAgo: 'Just now',
-        createdTime: 'Today, Just now',
-        timeline: [
-          TimelineStep(
-            stepNumber: 1,
-            title: 'Ticket Created',
-            timestamp: 'Today, Just now',
-            description: _descriptionController.text.trim(),
-            actor: _isAnonymous ? 'Anonymous Student' : 'Mark Joshua',
-            isCompleted: true,
-          ),
-          const TimelineStep(
-            stepNumber: 2,
-            title: 'Under Review',
-            timestamp: 'Pending Dispatch',
-            description: 'Incident ticket queued for CICT Facility review.',
-            actor: 'Dispatch Desk',
-            isCompleted: false,
-            isCurrent: true,
-          ),
-        ],
-      );
-
-      widget.onReportCreated(newReport);
       _showSuccessDialog(newReport);
-    });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not submit report: $error')),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _roomController.dispose();
+    _stationController.dispose();
+    _descriptionController.dispose();
+    super.dispose();
   }
 
   void _showSuccessDialog(IncidentReport report) {
@@ -637,7 +639,7 @@ class _SubmitReportScreenState extends State<SubmitReportScreen> {
                               ),
                               child: Center(
                                 child: Text(
-                                  _isAnonymous ? '?' : 'MJ',
+                                  _isAnonymous ? '?' : widget.user.name.split(' ').map((part) => part.isNotEmpty ? part[0] : '').take(2).join(),
                                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white),
                                 ),
                               ),
@@ -665,7 +667,7 @@ class _SubmitReportScreenState extends State<SubmitReportScreen> {
                             Row(
                               children: [
                                 Text(
-                                  _isAnonymous ? 'Anonymous' : 'Mark Joshua',
+                                  _isAnonymous ? 'Anonymous' : widget.user.name,
                                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.onSurface),
                                 ),
                                 const SizedBox(width: 6),
@@ -677,7 +679,7 @@ class _SubmitReportScreenState extends State<SubmitReportScreen> {
                               ],
                             ),
                             Text(
-                              _isAnonymous ? 'Identity Hidden' : 'BSIT-3B • Student ID: 2022-0491',
+                              _isAnonymous ? 'Identity Hidden' : widget.user.email,
                               style: const TextStyle(fontSize: 11, color: AppColors.onSurfaceVariant),
                             ),
                           ],

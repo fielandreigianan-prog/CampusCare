@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "708298370236",
+    "project_id": "campuscare-2c540",
+    "storage_bucket": "campuscare-2c540.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:708298370236:android:e88aadd45ca9c53e3274b9",
+        "android_client_info": {
+          "package_name": "com.example.flutter_application_fiel"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyApOOw5YGHrk8QyEVM1X17-msJsP9wdCBw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

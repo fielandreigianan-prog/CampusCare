@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import '../models/user.dart';
 import '../theme/app_colors.dart';
 
 class ProfileScreen extends StatefulWidget {
+  final AppUser? user;
   final VoidCallback onSignOut;
 
-  const ProfileScreen({super.key, required this.onSignOut});
+  const ProfileScreen({super.key, this.user, required this.onSignOut});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -15,7 +17,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _hazardSms = true;
   bool _soundHaptics = true;
   bool _biometrics = true;
-  String _mobileNumber = '+63 912 345 6789';
+  String _mobileNumber = '';
 
   void _showSignOutDialog() {
     showDialog(
@@ -121,8 +123,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   colors: [AppColors.primary, AppColors.primaryContainer],
                                 ),
                               ),
-                              child: const Center(
-                                child: Text('MJ', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
+                              child: Center(
+                                child: Text(
+                                  widget.user?.name.split(' ').map((e) => e.isNotEmpty ? e[0] : '').take(2).join() ?? 'MJ',
+                                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
+                                ),
                               ),
                             ),
                             Positioned(
@@ -147,7 +152,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             children: [
                               Row(
                                 children: [
-                                  const Text('Mark Joshua', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                                  Text(
+                                    widget.user?.name ?? '',
+                                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                                  ),
                                   const SizedBox(width: 6),
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -159,51 +167,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                 ],
                               ),
-                              const Text('BS Information Technology • BSIT-3B', style: TextStyle(fontSize: 12, color: AppColors.onSurfaceVariant)),
-                              const Text('Student ID: 2022-0491', style: TextStyle(fontSize: 11, color: AppColors.outline)),
+                              Text(
+                                widget.user?.department ?? '',
+                                style: const TextStyle(fontSize: 12, color: AppColors.onSurfaceVariant),
+                              ),
+                              Text(
+                                'ID: ${widget.user?.studentOrEmployeeId ?? 'Not provided'}',
+                                style: const TextStyle(fontSize: 11, color: AppColors.outline),
+                              ),
                             ],
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 16),
-
-                    // Counter Bar
-                    Container(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        children: const [
-                          Expanded(
-                            child: Column(
-                              children: [
-                                Text('3', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.primary)),
-                                Text('Reports', style: TextStyle(fontSize: 10, color: AppColors.onSurfaceVariant)),
-                              ],
-                            ),
-                          ),
-                          Expanded(
-                            child: Column(
-                              children: [
-                                Text('1', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.tertiaryDark)),
-                                Text('Resolved', style: TextStyle(fontSize: 10, color: AppColors.onSurfaceVariant)),
-                              ],
-                            ),
-                          ),
-                          Expanded(
-                            child: Column(
-                              children: [
-                                Text('2', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.secondary)),
-                                Text('In Review', style: TextStyle(fontSize: 10, color: AppColors.onSurfaceVariant)),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -228,7 +205,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    _buildInfoRow('Institutional Email', 'm.joshua@catsu.edu.ph'),
+                    _buildInfoRow('Institutional Email', widget.user?.email ?? ''),
                     const SizedBox(height: 8),
                     _buildInfoRow('College & Department', 'Information & Communications Tech'),
                     const SizedBox(height: 8),
@@ -239,7 +216,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Text('Mobile Contact', style: TextStyle(fontSize: 11, color: AppColors.onSurfaceVariant)),
-                            Text(_mobileNumber, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                            Text(_mobileNumber.isEmpty ? 'Not provided' : _mobileNumber, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                           ],
                         ),
                         TextButton(
@@ -249,7 +226,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    _buildInfoRow('Primary Homeroom / Lab', 'Computer Lab 3 (Room 205)'),
                   ],
                 ),
               ),

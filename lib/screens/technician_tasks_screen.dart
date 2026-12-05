@@ -5,7 +5,7 @@ import 'ticket_details_screen.dart';
 
 class TechnicianTasksScreen extends StatefulWidget {
   final List<IncidentReport> incidents;
-  final Function(IncidentReport) onIncidentUpdated;
+  final Future<void> Function(IncidentReport) onIncidentUpdated;
 
   const TechnicianTasksScreen({
     super.key,
@@ -36,9 +36,7 @@ class _TechnicianTasksScreenState extends State<TechnicianTasksScreen> {
 
   void _openStatusBottomSheet(IncidentReport incident) {
     IncidentStatus selectedStatus = incident.status;
-    final remarksController = TextEditingController(
-      text: 'Condensation drainage line cleared; refrigerant pressure inspected normal. Re-testing cooling cycle under full lab workload.',
-    );
+    final remarksController = TextEditingController();
     final List<String> currentParts = List.from(incident.partsUsed);
 
     showModalBottomSheet(
@@ -215,17 +213,32 @@ class _TechnicianTasksScreenState extends State<TechnicianTasksScreen> {
                       width: double.infinity,
                       height: 48,
                       child: ElevatedButton(
-                        onPressed: () {
+                        onPressed: () async {
+                          final previousStatus = incident.status;
+                          final previousParts = List<String>.from(incident.partsUsed);
                           setState(() {
                             incident.status = selectedStatus;
                             incident.partsUsed.clear();
                             incident.partsUsed.addAll(currentParts);
                           });
-                          widget.onIncidentUpdated(incident);
-                          Navigator.of(ctx).pop();
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Status updated for #${incident.id}')),
-                          );
+                          try {
+                            await widget.onIncidentUpdated(incident);
+                            if (!context.mounted) return;
+                            Navigator.of(ctx).pop();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Status updated for #${incident.id}')),
+                            );
+                          } catch (error) {
+                            incident.status = previousStatus;
+                            incident.partsUsed
+                              ..clear()
+                              ..addAll(previousParts);
+                            if (!context.mounted) return;
+                            setState(() {});
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Could not update task: $error')),
+                            );
+                          }
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.tertiaryDark,
@@ -278,7 +291,7 @@ class _TechnicianTasksScreenState extends State<TechnicianTasksScreen> {
   }
 
   void _promptAddPart(Function(String) onAdded) {
-    final controller = TextEditingController(text: '3/4" PVC Elbow Joiner');
+    final controller = TextEditingController();
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(

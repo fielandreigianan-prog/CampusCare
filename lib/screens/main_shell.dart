@@ -1,6 +1,8 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../models/incident.dart';
+import '../models/user.dart';
+import '../services/firestore_service.dart';
 import '../theme/app_colors.dart';
 import 'dashboard_screen.dart';
 import 'submit_report_screen.dart';
@@ -8,9 +10,10 @@ import 'technician_tasks_screen.dart';
 import 'profile_screen.dart';
 
 class MainShell extends StatefulWidget {
+  final AppUser? user;
   final VoidCallback onSignOut;
 
-  const MainShell({super.key, required this.onSignOut});
+  const MainShell({super.key, this.user, required this.onSignOut});
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -18,105 +21,108 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _currentIndex = 0;
-  late List<IncidentReport> _incidents;
+  late final Stream<List<IncidentReport>>? _incidentsStream;
 
   @override
   void initState() {
     super.initState();
-    _incidents = IncidentReport.sampleData();
+    final user = widget.user;
+    if (user == null) {
+      _incidentsStream = null;
+    } else if (user.role == UserRole.technician) {
+      _incidentsStream = FirestoreService().streamTechnicianTasks(user.id);
+    } else {
+      _incidentsStream = FirestoreService().streamUserIncidents(user.id);
+    }
   }
 
-  void _onReportCreated(IncidentReport newReport) {
-    setState(() {
-      _incidents.insert(0, newReport);
-    });
-  }
-
-  void _onIncidentUpdated(IncidentReport updated) {
-    setState(() {
-      final index = _incidents.indexWhere((i) => i.id == updated.id);
-      if (index != -1) {
-        _incidents[index] = updated;
-      }
-    });
+  Future<void> _onIncidentUpdated(IncidentReport updated) async {
+    await FirestoreService().updateIncident(updated, widget.user!.id);
   }
 
   @override
   Widget build(BuildContext context) {
-    final List<Widget> pages = [
-      DashboardScreen(
-        incidents: _incidents,
-        onNavigateToReport: () => setState(() => _currentIndex = 1),
-        onOpenProfile: () => setState(() => _currentIndex = 3),
-      ),
-      SubmitReportScreen(
-        onReportCreated: _onReportCreated,
-        onReturnToDashboard: () => setState(() => _currentIndex = 0),
-      ),
-      TechnicianTasksScreen(
-        incidents: _incidents,
-        onIncidentUpdated: _onIncidentUpdated,
-      ),
-      ProfileScreen(
-        onSignOut: widget.onSignOut,
-      ),
-    ];
+    final isTechnician = widget.user?.role == UserRole.technician;
+    final tabs = isTechnician
+        ? const [
+            (icon: Icons.assignment_turned_in_rounded, label: 'Tasks'),
+            (icon: Icons.person_rounded, label: 'Profile'),
+          ]
+        : const [
+            (icon: Icons.home_rounded, label: 'Dashboard'),
+            (icon: Icons.add_circle_outline_rounded, label: 'Report'),
+            (icon: Icons.person_rounded, label: 'Profile'),
+          ];
 
-    return Scaffold(
-      extendBody: true,
-      body: IndexedStack(
-        index: _currentIndex,
-        children: pages,
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Container(
-          margin: const EdgeInsets.only(left: 16, right: 16, bottom: 12),
-          height: 64,
-          decoration: BoxDecoration(
-            color: AppColors.darkGlass,
-            borderRadius: BorderRadius.circular(9999),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.12), width: 1),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF0B1C30).withValues(alpha: 0.28),
-                blurRadius: 28,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(9999),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _buildNavDockItem(
-                    index: 0,
-                    icon: Icons.home_rounded,
-                    label: 'Dashboard',
-                  ),
-                  _buildNavDockItem(
-                    index: 1,
-                    icon: Icons.add_circle_outline_rounded,
-                    label: 'Report',
-                  ),
-                  _buildNavDockItem(
-                    index: 2,
-                    icon: Icons.assignment_turned_in_rounded,
-                    label: 'Tasks',
-                  ),
-                  _buildNavDockItem(
-                    index: 3,
-                    icon: Icons.person_rounded,
-                    label: 'Profile',
+    return StreamBuilder<List<IncidentReport>>(
+      stream: _incidentsStream,
+      builder: (context, snapshot) {
+        final incidents = snapshot.data ?? const <IncidentReport>[];
+        final profileIndex = tabs.length - 1;
+        final pages = isTechnician
+            ? <Widget>[
+                TechnicianTasksScreen(
+                  incidents: incidents,
+                  onIncidentUpdated: _onIncidentUpdated,
+                ),
+                ProfileScreen(user: widget.user, onSignOut: widget.onSignOut),
+              ]
+            : <Widget>[
+                DashboardScreen(
+                  user: widget.user,
+                  incidents: incidents,
+                  onNavigateToReport: () => setState(() => _currentIndex = 1),
+                  onOpenProfile: () => setState(() => _currentIndex = profileIndex),
+                ),
+                SubmitReportScreen(
+                  user: widget.user!,
+                  onReturnToDashboard: () => setState(() => _currentIndex = 0),
+                ),
+                ProfileScreen(user: widget.user, onSignOut: widget.onSignOut),
+              ];
+
+        return Scaffold(
+          extendBody: true,
+          body: snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData
+              ? const Center(child: CircularProgressIndicator())
+              : IndexedStack(index: _currentIndex, children: pages),
+          bottomNavigationBar: SafeArea(
+            child: Container(
+              margin: const EdgeInsets.only(left: 16, right: 16, bottom: 12),
+              height: 64,
+              decoration: BoxDecoration(
+                color: AppColors.darkGlass,
+                borderRadius: BorderRadius.circular(9999),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.12), width: 1),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF0B1C30).withValues(alpha: 0.28),
+                    blurRadius: 28,
+                    offset: const Offset(0, 10),
                   ),
                 ],
               ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(9999),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      for (var index = 0; index < tabs.length; index++)
+                        _buildNavDockItem(
+                          index: index,
+                          icon: tabs[index].icon,
+                          label: tabs[index].label,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 

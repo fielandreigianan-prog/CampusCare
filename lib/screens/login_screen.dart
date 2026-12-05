@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import '../models/user.dart';
+import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
 
 class LoginScreen extends StatefulWidget {
-  final VoidCallback onLoginSuccess;
+  final ValueChanged<AppUser> onLoginSuccess;
 
   const LoginScreen({super.key, required this.onLoginSuccess});
 
@@ -11,35 +13,114 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  bool _isSignUp = false;
   bool _isStudent = true;
   bool _obscurePassword = true;
-  bool _rememberDevice = true;
   bool _isLoading = false;
+  String? _errorMessage;
 
-  final TextEditingController _idController =
-      TextEditingController(text: 'm.joshua@catsu.edu.ph');
-  final TextEditingController _passwordController =
-      TextEditingController(text: '••••••••••••');
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _idController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
 
   void _switchRole(bool isStudent) {
     setState(() {
       _isStudent = isStudent;
-      if (_isStudent) {
-        _idController.text = 'm.joshua@catsu.edu.ph';
-      } else {
-        _idController.text = 'EMP-CICT-1044';
-      }
+      _nameController.clear();
+      _idController.clear();
+      _passwordController.clear();
+      _errorMessage = null;
     });
   }
 
-  void _handleSignIn() {
-    setState(() => _isLoading = true);
-    Future.delayed(const Duration(milliseconds: 700), () {
-      if (mounted) {
-        setState(() => _isLoading = false);
-        widget.onLoginSuccess();
-      }
+  void _setAuthMode(bool isSignUp) {
+    setState(() {
+      _isSignUp = isSignUp;
+      _nameController.clear();
+      _idController.clear();
+      _passwordController.clear();
+      _errorMessage = null;
     });
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _idController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleAuth() async {
+    final name = _nameController.text.trim();
+    final identifier = _idController.text.trim();
+    final password = _passwordController.text;
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final user = _isSignUp
+          ? await AuthService().signUp(
+              name: name,
+              emailOrId: identifier,
+              password: password,
+              role: _isStudent ? UserRole.student : UserRole.technician,
+              rememberSession: false,
+            )
+          : await AuthService().signIn(
+              identifier: identifier,
+              password: password,
+              rememberSession: false,
+            );
+
+      if (mounted) {
+        _nameController.clear();
+        _idController.clear();
+        _passwordController.clear();
+        setState(() => _isLoading = false);
+        widget.onLoginSuccess(user);
+      }
+    } catch (e) {
+      if (mounted) {
+        final message = e.toString().replaceAll('Exception: ', '');
+        setState(() {
+          _isLoading = false;
+          _errorMessage = message;
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.error_outline_rounded, color: Colors.white, size: 20),
+                const SizedBox(width: 8),
+                Expanded(child: Text(message)),
+              ],
+            ),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _handlePasswordReset() async {
+    try {
+      await AuthService().sendPasswordResetEmail(_idController.text);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Password reset email sent.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceAll('Exception: ', ''))),
+      );
+    }
   }
 
   @override
@@ -161,16 +242,78 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
-                    'Facility Maintenance & Incident Management System',
+                  Text(
+                    _isSignUp
+                        ? 'Sign up to report facility hazards & track maintenance'
+                        : 'Sign in to access facility maintenance & incident management',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 13,
                       color: AppColors.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
 
+                  // Auth Mode Segmented Selector (Sign Up / Sign In)
+                  Container(
+                    width: 250,
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(9999),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () => _setAuthMode(true),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              decoration: BoxDecoration(
+                                color: _isSignUp ? AppColors.primary : Colors.transparent,
+                                borderRadius: BorderRadius.circular(9999),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  'Sign Up',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: _isSignUp ? Colors.white : AppColors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () => _setAuthMode(false),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              decoration: BoxDecoration(
+                                color: !_isSignUp ? AppColors.primary : Colors.transparent,
+                                borderRadius: BorderRadius.circular(9999),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  'Sign In',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: !_isSignUp ? Colors.white : AppColors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  if (_isSignUp) ...[
                   // Role Segmented Selector
                   Container(
                     padding: const EdgeInsets.all(4),
@@ -200,28 +343,31 @@ class _LoginScreenState extends State<LoginScreen> {
                                       ]
                                     : null,
                               ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.badge_outlined,
-                                    size: 18,
-                                    color: _isStudent
-                                        ? AppColors.primary
-                                        : AppColors.onSurfaceVariant,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'Student / Faculty',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.badge_outlined,
+                                      size: 18,
                                       color: _isStudent
                                           ? AppColors.primary
                                           : AppColors.onSurfaceVariant,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'Student / Faculty',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: _isStudent
+                                            ? AppColors.primary
+                                            : AppColors.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -246,28 +392,31 @@ class _LoginScreenState extends State<LoginScreen> {
                                       ]
                                     : null,
                               ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.engineering_outlined,
-                                    size: 18,
-                                    color: !_isStudent
-                                        ? AppColors.primary
-                                        : AppColors.onSurfaceVariant,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'Technician / Staff',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.engineering_outlined,
+                                      size: 18,
                                       color: !_isStudent
                                           ? AppColors.primary
                                           : AppColors.onSurfaceVariant,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'Technician / Staff',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: !_isStudent
+                                            ? AppColors.primary
+                                            : AppColors.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -289,9 +438,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
-                          _isStudent
-                              ? 'Report room hazards, log hardware faults, and track dispatch status.'
-                              : 'Technician Dispatch Console & Maintenance Ticket Fulfillment.',
+                            _isStudent
+                              ? 'Report room hazards and track dispatch status.'
+                              : 'Technician accounts must be provisioned by an administrator.',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 11,
@@ -302,6 +451,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ],
                   ),
                   const SizedBox(height: 20),
+                  ],
 
                   // Main Form Card
                   Container(
@@ -320,27 +470,75 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        // Full Name Field (Sign Up Mode)
+                        if (_isSignUp) ...[
+                          const Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(Icons.person_outline_rounded,
+                                      size: 16, color: AppColors.primary),
+                                  SizedBox(width: 6),
+                                  Text(
+                                    'Full Name',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.onSurface,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                'Required',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _nameController,
+                            autofillHints: const [],
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            decoration: InputDecoration(
+                              prefixIcon: const Icon(Icons.person_rounded,
+                                  color: AppColors.outline, size: 20),
+                              hintText: 'Enter your full name',
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+
                         // Institutional ID Field
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Row(
-                              children: [
-                                const Icon(Icons.account_circle_outlined,
-                                    size: 16, color: AppColors.primary),
-                                const SizedBox(width: 6),
-                                Text(
-                                  _isStudent
-                                      ? 'Institutional Email / Student ID'
-                                      : 'Staff Employee ID / Engineering Handle',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.onSurface,
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.account_circle_outlined,
+                                      size: 16, color: AppColors.primary),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                        'Institutional Email',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.onSurface,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
+                            const SizedBox(width: 6),
                             const Text(
                               'Required',
                               style: TextStyle(
@@ -353,12 +551,14 @@ class _LoginScreenState extends State<LoginScreen> {
                         const SizedBox(height: 8),
                         TextField(
                           controller: _idController,
+                          keyboardType: TextInputType.emailAddress,
+                          autofillHints: const [],
+                          autocorrect: false,
+                          enableSuggestions: false,
                           decoration: InputDecoration(
                             prefixIcon: const Icon(Icons.alternate_email_rounded,
                                 color: AppColors.outline, size: 20),
-                            hintText: _isStudent
-                                ? 'e.g., m.joshua@catsu.edu.ph or 2022-0491'
-                                : 'e.g., EMP-CICT-1044 or staff.catsu.edu.ph',
+                            hintText: 'Enter your email',
                           ),
                         ),
                         const SizedBox(height: 16),
@@ -395,6 +595,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         TextField(
                           controller: _passwordController,
                           obscureText: _obscurePassword,
+                          autofillHints: const [],
+                          autocorrect: false,
+                          enableSuggestions: false,
                           decoration: InputDecoration(
                             prefixIcon: const Icon(Icons.key_rounded,
                                 color: AppColors.outline, size: 20),
@@ -417,46 +620,12 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: 14),
 
-                        // Remember & Forgot Password
+                        // Forgot Password
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                            Row(
-                              children: [
-                                SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child: Checkbox(
-                                    value: _rememberDevice,
-                                    activeColor: AppColors.primary,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    onChanged: (val) {
-                                      setState(() {
-                                        _rememberDevice = val ?? true;
-                                      });
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                const Text(
-                                  'Remember device',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: AppColors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
                             GestureDetector(
-                              onTap: () {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Password reset link sent to registered email.'),
-                                  ),
-                                );
-                              },
+                              onTap: _handlePasswordReset,
                               child: const Text(
                                 'Forgot Password?',
                                 style: TextStyle(
@@ -470,12 +639,41 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: 20),
 
+                        // Inline Error Banner
+                        if (_errorMessage != null) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: AppColors.errorContainer,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 18),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _errorMessage!,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.onErrorContainer,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+
                         // Submit Button
                         SizedBox(
                           width: double.infinity,
                           height: 50,
                           child: ElevatedButton(
-                            onPressed: _isLoading ? null : _handleSignIn,
+                            onPressed: _isLoading ? null : _handleAuth,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.primary,
                               shape: RoundedRectangleBorder(
@@ -496,9 +694,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
                                       Text(
-                                        _isStudent
-                                            ? 'Sign In to CampusCare'
-                                            : 'Enter Dispatch Console',
+                                        _isSignUp
+                                          ? 'Sign Up to CampusCare'
+                                          : 'Sign In to CampusCare',
                                         style: const TextStyle(
                                           fontSize: 15,
                                           fontWeight: FontWeight.w600,
@@ -507,9 +705,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                       ),
                                       const SizedBox(width: 8),
                                       Icon(
-                                        _isStudent
-                                            ? Icons.arrow_forward_rounded
-                                            : Icons.shield_outlined,
+                                        Icons.arrow_forward_rounded,
                                         size: 18,
                                         color: Colors.white,
                                       ),
@@ -545,7 +741,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           width: double.infinity,
                           height: 48,
                           child: OutlinedButton(
-                            onPressed: _isLoading ? null : _handleSignIn,
+                            onPressed: _isLoading ? null : _handleAuth,
                             style: OutlinedButton.styleFrom(
                               backgroundColor: AppColors.surfaceContainerLow,
                               side: BorderSide.none,
@@ -553,22 +749,61 @@ class _LoginScreenState extends State<LoginScreen> {
                                 borderRadius: BorderRadius.circular(12),
                               ),
                             ),
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.g_mobiledata_rounded,
-                                    size: 28, color: Color(0xFF4285F4)),
-                                SizedBox(width: 8),
-                                Text(
-                                  'CatSU Google Workspace',
-                                  style: TextStyle(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(Icons.g_mobiledata_rounded,
+                                      size: 28, color: Color(0xFF4285F4)),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    _isSignUp ? 'Sign Up with Google Workspace' : 'CatSU Google Workspace',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.onSurface,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Toggle Mode Link (Sign In <-> Sign Up)
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                _isSignUp
+                                    ? 'Already have an account?'
+                                    : "Don't have an account?",
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.onSurfaceVariant,
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () {
+                                  setState(() {
+                                    _isSignUp = !_isSignUp;
+                                    _errorMessage = null;
+                                  });
+                                },
+                                child: Text(
+                                  _isSignUp ? 'Sign In' : 'Sign Up',
+                                  style: const TextStyle(
                                     fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.onSurface,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primary,
                                   ),
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
@@ -604,33 +839,38 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Row(
-                          children: [
-                            Icon(Icons.emergency_outlined,
-                                color: AppColors.error, size: 22),
-                            SizedBox(width: 10),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Immediate Facility Hazard?',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.onSurface,
-                                  ),
+                        const Expanded(
+                          child: Row(
+                            children: [
+                              Icon(Icons.emergency_outlined,
+                                  color: AppColors.error, size: 22),
+                              SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Immediate Facility Hazard?',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.onSurface,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Active water leaks or electrical faults',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        color: AppColors.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                Text(
-                                  'Active water leaks or electrical faults',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    color: AppColors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
+                              ),
+                            ],
+                          ),
                         ),
+                        const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 6),
