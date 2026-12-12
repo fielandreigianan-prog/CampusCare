@@ -28,6 +28,7 @@ class _SubmitReportScreenState extends State<SubmitReportScreen> {
     final TextEditingController _roomController = TextEditingController();
     final TextEditingController _stationController = TextEditingController();
     final TextEditingController _descriptionController = TextEditingController();
+    final TextEditingController _imageUrlController = TextEditingController();
 
   final List<Map<String, dynamic>> _categories = [
     {
@@ -74,6 +75,7 @@ class _SubmitReportScreenState extends State<SubmitReportScreen> {
     final now = DateTime.now();
     final room = _roomController.text.trim();
     final description = _descriptionController.text.trim();
+    final imageUrl = _imageUrlController.text.trim();
     final newReport = IncidentReport(
       id: 'CICT-${now.microsecondsSinceEpoch}',
       title: '${_selectedCategory.split(' / ').first} Issue at ${room.isEmpty ? _selectedFloor : room}',
@@ -91,6 +93,9 @@ class _SubmitReportScreenState extends State<SubmitReportScreen> {
       isMyReport: true,
       isAnonymous: _isAnonymous,
       assignedTech: '',
+      assignedTechId: '',
+      imageUrl: imageUrl.isEmpty ? null : imageUrl,
+      verificationStatus: 'none',
       timeAgo: 'Just now',
       createdTime: now.toIso8601String(),
       timeline: [
@@ -124,6 +129,7 @@ class _SubmitReportScreenState extends State<SubmitReportScreen> {
     _roomController.dispose();
     _stationController.dispose();
     _descriptionController.dispose();
+    _imageUrlController.dispose();
     super.dispose();
   }
 
@@ -219,17 +225,32 @@ class _SubmitReportScreenState extends State<SubmitReportScreen> {
                         width: 38,
                         height: 38,
                         decoration: BoxDecoration(
-                          color: AppColors.primary,
+                          color: Colors.white,
                           borderRadius: BorderRadius.circular(10),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.primary.withValues(alpha: 0.14),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
                         ),
-                        child: const Icon(Icons.add_circle_outline_rounded, color: Colors.white, size: 22),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Image.asset(
+                            'assets/app_icon.png',
+                            width: 38,
+                            height: 38,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
                       ),
                       const SizedBox(width: 10),
                       const Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'CampusCare CICT',
+                            'CampusCare',
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -610,6 +631,55 @@ class _SubmitReportScreenState extends State<SubmitReportScreen> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 14),
+                    const Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.image_outlined, size: 16, color: AppColors.primary),
+                            SizedBox(width: 6),
+                            Text(
+                              'Photo Attachment URL',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.onSurface),
+                            ),
+                          ],
+                        ),
+                        Text('Optional', style: TextStyle(fontSize: 11, color: AppColors.outline)),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: _imageUrlController,
+                      keyboardType: TextInputType.url,
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(
+                        hintText: 'https://... (optional photo link of the issue)',
+                      ),
+                    ),
+                    if (_imageUrlController.text.trim().isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.network(
+                          _imageUrlController.text.trim(),
+                          height: 140,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Text(
+                              'Image preview unavailable for this link.',
+                              style: TextStyle(fontSize: 11, color: AppColors.onSurfaceVariant),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

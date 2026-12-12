@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 enum IncidentStatus {
   pending,
   inProgress,
@@ -47,11 +49,16 @@ class IncidentReport {
   final bool isMyReport;
   final bool isAnonymous;
   String assignedTech;
-  final String assignedTechId;
+  String assignedTechId;
   final String timeAgo;
   final String createdTime;
   final String equipmentTag;
   final String hardwareModel;
+  final String? imageUrl;
+  String verificationStatus; // none, awaitingConfirmation, confirmed, needsFollowUp
+  String? resolutionNotes;
+  String? reporterFeedback;
+  DateTime? resolvedAt;
   final List<TimelineStep> timeline;
   final List<String> partsUsed;
   int? starRating;
@@ -79,11 +86,87 @@ class IncidentReport {
     required this.createdTime,
     this.equipmentTag = 'CICT-FAC-GEN',
     this.hardwareModel = 'Standard Facility Fixture',
+    this.imageUrl,
+    this.verificationStatus = 'none',
+    this.resolutionNotes,
+    this.reporterFeedback,
+    this.resolvedAt,
     required this.timeline,
     this.partsUsed = const [],
     this.starRating,
     this.feedbackComment,
   });
+
+  DateTime? get createdDateTime => DateTime.tryParse(createdTime);
+
+  bool get isResolvedToday {
+    if (status != IncidentStatus.resolved) return false;
+    final dt = resolvedAt ?? createdDateTime;
+    if (dt == null) return false;
+    final now = DateTime.now();
+    return dt.year == now.year && dt.month == now.month && dt.day == now.day;
+  }
+
+  String get formattedSubmissionDate {
+    final dt = createdDateTime;
+    if (dt == null) {
+      return createdTime.isNotEmpty ? createdTime : timeAgo;
+    }
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    final hour = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    final minute = dt.minute.toString().padLeft(2, '0');
+    final period = dt.hour >= 12 ? 'PM' : 'AM';
+    return '${months[dt.month - 1]} ${dt.day}, ${dt.year} • $hour:$minute $period';
+  }
+
+  String get displayTimeAgo {
+    final dt = createdDateTime;
+    if (dt == null) return timeAgo;
+    final diff = DateTime.now().difference(dt);
+    if (diff.inSeconds < 60) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    if (diff.inDays == 1) return 'Yesterday';
+    if (diff.inDays < 7) return '${diff.inDays}d ago';
+    return formattedSubmissionDate;
+  }
+
+  String get statusLabel {
+    switch (status) {
+      case IncidentStatus.pending:
+        if (verificationStatus == 'needsFollowUp') {
+          return 'Follow-Up Needed';
+        }
+        return 'Pending';
+      case IncidentStatus.inProgress:
+        if (verificationStatus == 'needsFollowUp') {
+          return 'Follow-Up Needed';
+        }
+        return 'In Progress';
+      case IncidentStatus.resolved:
+        if (verificationStatus == 'confirmed') {
+          return 'Verified Resolved';
+        }
+        if (verificationStatus == 'awaitingConfirmation') {
+          return 'Resolved • Awaiting Confirmation';
+        }
+        return 'Resolved';
+    }
+  }
+
+  String get urgencyLabel {
+    switch (urgency) {
+      case UrgencyLevel.urgent:
+        return 'Urgent';
+      case UrgencyLevel.medium:
+        return 'Medium';
+      case UrgencyLevel.low:
+        return 'Low';
+    }
+  }
 
   factory IncidentReport.fromJson(Map<String, dynamic> json) {
     IncidentStatus readStatus() {
@@ -102,6 +185,12 @@ class IncidentReport {
       }
     }
 
+    DateTime? readDate(dynamic value) {
+      if (value is Timestamp) return value.toDate();
+      if (value is String && value.isNotEmpty) return DateTime.tryParse(value);
+      return null;
+    }
+
     return IncidentReport(
       id: json['id'] as String? ?? '',
       title: json['title'] as String? ?? '',
@@ -113,9 +202,9 @@ class IncidentReport {
       category: json['category'] as String? ?? '',
       status: readStatus(),
       urgency: readUrgency(),
-      reportedBy: json['reportedBy'] as String? ?? '',
+      reportedBy: json['reportedBy'] as String? ?? 'Reporter',
       reporterId: json['reporterId'] as String? ?? '',
-      reporterRole: json['reporterRole'] as String? ?? '',
+      reporterRole: json['reporterRole'] as String? ?? 'student',
       isMyReport: json['isMyReport'] as bool? ?? false,
       isAnonymous: json['isAnonymous'] as bool? ?? false,
       assignedTech: json['assignedTech'] as String? ?? '',
@@ -124,12 +213,17 @@ class IncidentReport {
       createdTime: json['createdTime'] as String? ?? '',
       equipmentTag: json['equipmentTag'] as String? ?? 'CICT-FAC-GEN',
       hardwareModel: json['hardwareModel'] as String? ?? 'Standard Facility Fixture',
+      imageUrl: json['imageUrl'] as String?,
+      verificationStatus: json['verificationStatus'] as String? ?? 'none',
+      resolutionNotes: json['resolutionNotes'] as String?,
+      reporterFeedback: json['reporterFeedback'] as String?,
+      resolvedAt: readDate(json['resolvedAt']),
       timeline: <TimelineStep>[],
-      partsUsed: (json['partsUsed'] as List<dynamic>?)?.cast<String>() ?? const [],
+      partsUsed: List<String>.from(
+        (json['partsUsed'] as List<dynamic>?)?.cast<String>() ?? const [],
+      ),
       starRating: json['starRating'] as int?,
       feedbackComment: json['feedbackComment'] as String?,
     );
   }
-
 }
-

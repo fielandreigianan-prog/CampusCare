@@ -34,6 +34,24 @@ class AuthService {
     return null;
   }
 
+  /// Optional in-memory backend overrides for unit/widget testing when Firebase
+  /// is not initialized. Production always uses Firebase Auth & Firestore.
+  @visibleForTesting
+  Future<AppUser> Function({
+    required String name,
+    required String email,
+    required String password,
+    required UserRole role,
+    String? studentOrEmployeeId,
+    String? department,
+  })? testSignUpHandler;
+
+  @visibleForTesting
+  Future<AppUser> Function({
+    required String email,
+    required String password,
+  })? testSignInHandler;
+
   /// Validates user credentials against the database and stores session upon success.
   Future<AppUser> signIn({
     required String identifier,
@@ -50,11 +68,18 @@ class AuthService {
       throw Exception('Please enter your account password.');
     }
 
+    final email = _emailForIdentifier(cleanId);
+
+    if (testSignInHandler != null) {
+      final user = await testSignInHandler!(email: email, password: cleanPass);
+      _currentUser = user;
+      return user;
+    }
+
     if (!isFirebaseAvailable) {
       throw Exception('Authentication service is unavailable. Please try again later.');
     }
 
-    final email = _emailForIdentifier(cleanId);
     final credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
       email: email,
       password: cleanPass,
@@ -84,17 +109,20 @@ class AuthService {
   }
 
   /// Registers a new user account (Sign Up) and persists session upon success.
+  /// Supports student, faculty, and technician self-registration.
   Future<AppUser> signUp({
     required String name,
     required String emailOrId,
     required String password,
     UserRole role = UserRole.student,
+    String? studentOrEmployeeId,
     String? department,
     bool rememberSession = true,
   }) async {
     final cleanName = name.trim();
     final cleanId = emailOrId.trim().toLowerCase();
     final cleanPass = password;
+    final cleanEmployeeId = studentOrEmployeeId?.trim();
 
     if (cleanName.isEmpty) {
       throw Exception('Please enter your full name.');
@@ -112,9 +140,32 @@ class AuthService {
     if (!cleanId.contains('@')) {
       throw Exception('Please register with your institutional email address.');
     }
-    if (role == UserRole.technician || role == UserRole.admin) {
-      throw Exception('Technician and administrator accounts must be provisioned by an authorized administrator.');
+    if (role == UserRole.admin) {
+      throw Exception('Administrator accounts must be provisioned by an authorized administrator.');
     }
+
+    final resolvedDepartment = (department != null && department.trim().isNotEmpty)
+        ? department.trim()
+        : (role == UserRole.technician
+            ? 'CICT Physical Plant & Maintenance'
+            : 'College of Information & Communications Technology (CICT)');
+
+    if (testSignUpHandler != null) {
+      final user = await testSignUpHandler!(
+        name: cleanName,
+        email: cleanId,
+        password: cleanPass,
+        role: role,
+        studentOrEmployeeId:
+            (cleanEmployeeId != null && cleanEmployeeId.isNotEmpty)
+                ? cleanEmployeeId
+                : null,
+        department: resolvedDepartment,
+      );
+      _currentUser = user;
+      return user;
+    }
+
     if (!isFirebaseAvailable) {
       throw Exception('Authentication service is unavailable. Please try again later.');
     }
@@ -133,12 +184,12 @@ class AuthService {
       id: firebaseUser.uid,
       name: cleanName,
       email: email,
-      studentOrEmployeeId: null,
+      studentOrEmployeeId:
+          (cleanEmployeeId != null && cleanEmployeeId.isNotEmpty)
+              ? cleanEmployeeId
+              : null,
       role: role,
-      department: department ??
-          (role == UserRole.technician
-              ? 'CICT Physical Plant & Maintenance'
-              : 'College of Information & Communications Technology (CICT)'),
+      department: resolvedDepartment,
       token: '',
       createdAt: now,
     );

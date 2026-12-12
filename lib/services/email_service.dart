@@ -37,15 +37,6 @@ class EmailService {
         list = decoded.map((item) => EmailMessage.fromJson(item as Map<String, dynamic>)).toList();
       }
 
-      // If empty or never seeded, seed default realistic emails
-      if (list.isEmpty) {
-        list = List.from(_defaultSeedEmails);
-        await _persistEmails(list);
-      }
-
-      // Sync seed emails with Cloud Firestore
-      FirestoreService().syncSeedEmails(_defaultSeedEmails);
-
       // Sort with newest emails at the top
       list.sort((a, b) => b.receivedAt.compareTo(a.receivedAt));
 

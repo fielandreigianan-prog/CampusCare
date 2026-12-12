@@ -20,13 +20,24 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _errorMessage;
 
   final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _employeeIdController = TextEditingController();
   final TextEditingController _idController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+
+  String _selectedTechUnit = 'CICT Physical Plant & Maintenance';
+
+  static const List<String> _technicianUnits = [
+    'CICT Physical Plant & Maintenance',
+    'Electrical & HVAC Maintenance',
+    'IT & Network Support',
+    'Plumbing & Civil Works',
+  ];
 
   void _switchRole(bool isStudent) {
     setState(() {
       _isStudent = isStudent;
       _nameController.clear();
+      _employeeIdController.clear();
       _idController.clear();
       _passwordController.clear();
       _errorMessage = null;
@@ -37,6 +48,7 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() {
       _isSignUp = isSignUp;
       _nameController.clear();
+      _employeeIdController.clear();
       _idController.clear();
       _passwordController.clear();
       _errorMessage = null;
@@ -46,6 +58,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _employeeIdController.dispose();
     _idController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -53,6 +66,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _handleAuth() async {
     final name = _nameController.text.trim();
+    final employeeId = _employeeIdController.text.trim();
     final identifier = _idController.text.trim();
     final password = _passwordController.text;
 
@@ -68,6 +82,8 @@ class _LoginScreenState extends State<LoginScreen> {
               emailOrId: identifier,
               password: password,
               role: _isStudent ? UserRole.student : UserRole.technician,
+              studentOrEmployeeId: _isStudent ? null : employeeId,
+              department: _isStudent ? null : _selectedTechUnit,
               rememberSession: false,
             )
           : await AuthService().signIn(
@@ -78,6 +94,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       if (mounted) {
         _nameController.clear();
+        _employeeIdController.clear();
         _idController.clear();
         _passwordController.clear();
         setState(() => _isLoading = false);
@@ -164,24 +181,20 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       Container(
-                        width: 68,
-                        height: 68,
+                        width: 72,
+                        height: 72,
                         decoration: const BoxDecoration(
                           color: AppColors.surfaceContainerLowest,
                           shape: BoxShape.circle,
                         ),
-                        child: Center(
-                          child: Container(
-                            width: 48,
-                            height: 48,
-                            decoration: const BoxDecoration(
-                              color: AppColors.surfaceContainerHigh,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.domain_verification_rounded,
-                              color: AppColors.primary,
-                              size: 30,
+                        child: ClipOval(
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: ClipOval(
+                              child: Image.asset(
+                                'assets/app_icon.png',
+                                fit: BoxFit.cover,
+                              ),
                             ),
                           ),
                         ),
@@ -235,7 +248,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   // Title & Subtitle
                   Text(
-                    'CampusCare CICT',
+                    'CampusCare',
                     style: Theme.of(context).textTheme.headlineLarge?.copyWith(
                           fontWeight: FontWeight.w700,
                           color: AppColors.onSurface,
@@ -406,7 +419,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     ),
                                     const SizedBox(width: 6),
                                     Text(
-                                      'Technician / Staff',
+                                      'Technician Staff',
                                       style: TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,
@@ -440,7 +453,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: Text(
                             _isStudent
                               ? 'Report room hazards and track dispatch status.'
-                              : 'Technician accounts must be provisioned by an administrator.',
+                              : 'Register as Technician Staff to manage & resolve facility work orders.',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 11,
@@ -508,10 +521,100 @@ class _LoginScreenState extends State<LoginScreen> {
                             decoration: InputDecoration(
                               prefixIcon: const Icon(Icons.person_rounded,
                                   color: AppColors.outline, size: 20),
-                              hintText: 'Enter your full name',
+                              hintText: _isStudent
+                                  ? 'Enter your full name'
+                                  : 'Enter technician full name',
                             ),
                           ),
                           const SizedBox(height: 16),
+
+                          if (!_isStudent) ...[
+                            // Employee / Technician ID Field
+                            const Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(Icons.badge_outlined,
+                                        size: 16, color: AppColors.primary),
+                                    SizedBox(width: 6),
+                                    Text(
+                                      'Staff / Technician ID',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.onSurface,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                Text(
+                                  'Optional',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: _employeeIdController,
+                              autofillHints: const [],
+                              autocorrect: false,
+                              enableSuggestions: false,
+                              decoration: const InputDecoration(
+                                prefixIcon: Icon(Icons.engineering_rounded,
+                                    color: AppColors.outline, size: 20),
+                                hintText: 'e.g. EMP-CICT-2026',
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+
+                            // Maintenance Unit Dropdown
+                            const Row(
+                              children: [
+                                Icon(Icons.home_repair_service_outlined,
+                                    size: 16, color: AppColors.primary),
+                                SizedBox(width: 6),
+                                Text(
+                                  'Maintenance Unit / Trade',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.onSurface,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            DropdownButtonFormField<String>(
+                              initialValue: _selectedTechUnit,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                prefixIcon: Icon(Icons.apartment_rounded,
+                                    color: AppColors.outline, size: 20),
+                              ),
+                              items: _technicianUnits
+                                  .map(
+                                    (unit) => DropdownMenuItem<String>(
+                                      value: unit,
+                                      child: Text(
+                                        unit,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 13),
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setState(() => _selectedTechUnit = value);
+                                }
+                              },
+                            ),
+                            const SizedBox(height: 16),
+                          ],
                         ],
 
                         // Institutional ID Field
@@ -690,26 +793,31 @@ class _LoginScreenState extends State<LoginScreen> {
                                       color: Colors.white,
                                     ),
                                   )
-                                : Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        _isSignUp
-                                          ? 'Sign Up to CampusCare'
-                                          : 'Sign In to CampusCare',
-                                        style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w600,
+                                : FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Text(
+                                          _isSignUp
+                                              ? (_isStudent
+                                                  ? 'Sign Up to CampusCare'
+                                                  : 'Sign Up as Technician Staff')
+                                              : 'Sign In to CampusCare',
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w600,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        const Icon(
+                                          Icons.arrow_forward_rounded,
+                                          size: 18,
                                           color: Colors.white,
                                         ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Icon(
-                                        Icons.arrow_forward_rounded,
-                                        size: 18,
-                                        color: Colors.white,
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                           ),
                         ),
@@ -788,12 +896,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ),
                               TextButton(
-                                onPressed: () {
-                                  setState(() {
-                                    _isSignUp = !_isSignUp;
-                                    _errorMessage = null;
-                                  });
-                                },
+                                onPressed: () => _setAuthMode(!_isSignUp),
                                 child: Text(
                                   _isSignUp ? 'Sign In' : 'Sign Up',
                                   style: const TextStyle(
@@ -806,6 +909,29 @@ class _LoginScreenState extends State<LoginScreen> {
                             ],
                           ),
                         ),
+                        if (!_isSignUp) ...[
+                          Center(
+                            child: TextButton.icon(
+                              onPressed: () {
+                                _setAuthMode(true);
+                                _switchRole(false);
+                              },
+                              icon: const Icon(
+                                Icons.engineering_outlined,
+                                size: 16,
+                                color: AppColors.primary,
+                              ),
+                              label: const Text(
+                                'Sign Up as Technician Staff',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -902,7 +1028,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   // Version
                   const Text(
-                    'CampusCare CICT v2.4 • IT Services & Physical Facilities Unit',
+                    'CampusCare v2.4 • IT Services & Physical Facilities Unit',
                     style: TextStyle(fontSize: 10, color: AppColors.outline),
                   ),
                 ],

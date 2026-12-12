@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
+import '../models/app_notification.dart';
 import '../models/email_message.dart';
 import '../models/incident.dart';
 import '../models/user.dart';
 import '../services/email_service.dart';
+import '../services/firestore_service.dart';
 import '../theme/app_colors.dart';
 import 'ticket_details_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final AppUser? user;
   final List<IncidentReport> incidents;
+  final List<AppNotification> notifications;
   final VoidCallback onNavigateToReport;
   final VoidCallback onOpenProfile;
 
@@ -16,6 +19,7 @@ class DashboardScreen extends StatefulWidget {
     super.key,
     this.user,
     required this.incidents,
+    this.notifications = const [],
     required this.onNavigateToReport,
     required this.onOpenProfile,
   });
@@ -114,6 +118,92 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   int get _unreadEmailCount => _emails.where((e) => !e.isRead).length;
 
+  int get _unreadNotificationCount =>
+      widget.notifications.where((n) => !n.isRead).length + _unreadEmailCount;
+
+  Future<void> _handleResolutionResponse(
+    AppNotification notification, {
+    required bool isConfirmed,
+  }) async {
+    final reporter = widget.user;
+    if (reporter == null) return;
+
+    String? feedback;
+    if (!isConfirmed) {
+      final controller = TextEditingController();
+      final submitted = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppColors.surfaceContainerLowest,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Text(
+            'Still Not Fixed • #${notification.incidentId}',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Let the technician know what still needs attention:',
+                style: TextStyle(fontSize: 12, color: AppColors.onSurfaceVariant),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: controller,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  hintText: 'Optional follow-up note...',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+              child: const Text('Send Follow-Up'),
+            ),
+          ],
+        ),
+      );
+      if (submitted != true) return;
+      feedback = controller.text.trim();
+    }
+
+    try {
+      await FirestoreService().respondToResolution(
+        notification: notification,
+        reporter: reporter,
+        isConfirmed: isConfirmed,
+        feedback: feedback,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor:
+              isConfirmed ? AppColors.tertiaryDark : AppColors.warning,
+          content: Text(
+            isConfirmed
+                ? 'Report #${notification.incidentId} verified as Resolved.'
+                : 'Follow-up requested for #${notification.incidentId}. Technician notified.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update response: $error')),
+      );
+    }
+  }
+
   List<EmailMessage> get _filteredEmails {
     if (_showOnlyUnreadEmails) {
       return _emails.where((e) => !e.isRead).toList();
@@ -136,7 +226,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final activeCount = widget.incidents.where((i) => i.status != IncidentStatus.resolved).length;
     final inProgressCount = widget.incidents.where((i) => i.status == IncidentStatus.inProgress).length;
     final resolvedCount = widget.incidents.where((i) => i.status == IncidentStatus.resolved).length;
-    final unreadEmails = _unreadEmailCount;
+    final unreadEmails = _unreadNotificationCount;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -160,16 +250,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           width: 38,
                           height: 38,
                           decoration: BoxDecoration(
-                            color: AppColors.primary,
-                            borderRadius: BorderRadius.circular(10),
-                            gradient: const LinearGradient(
-                              colors: [AppColors.primary, AppColors.primaryDark],
-                            ),
-                          ),
-                          child: const Icon(
-                            Icons.domain_verification_rounded,
                             color: Colors.white,
-                            size: 22,
+                            borderRadius: BorderRadius.circular(10),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.primary.withValues(alpha: 0.14),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.asset(
+                              'assets/app_icon.png',
+                              width: 38,
+                              height: 38,
+                              fit: BoxFit.cover,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -177,7 +275,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'CampusCare CICT',
+                              'CampusCare',
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
@@ -383,69 +481,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
                 const SizedBox(height: 14),
 
-              // Micro Announcement Banner
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.surfaceContainerHigh),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryFixed,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(Icons.info_rounded, color: AppColors.primary, size: 18),
-                    ),
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'CAMPUS NOTICE',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.primary,
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                              Text(
-                                'Today, 2:00 PM',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: AppColors.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'CICT Lab 2 AC Maintenance scheduled • Minor noise expected',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.onSurface,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
+              // Report Notifications Section (Targeted to original reporter only)
+              if (widget.notifications.isNotEmpty) ...[
+                _buildReportNotificationsSection(),
+                const SizedBox(height: 14),
+              ],
 
               // Health Stats Row (3 Cards)
               Row(
@@ -661,16 +701,50 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(height: 14),
 
               // Incident Cards List
-              ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _filteredIncidents.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 12),
-                itemBuilder: (context, index) {
-                  final incident = _filteredIncidents[index];
-                  return _buildIncidentCard(incident);
-                },
-              ),
+              if (_filteredIncidents.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceContainerLowest,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.surfaceContainerHigh),
+                  ),
+                  child: const Column(
+                    children: [
+                      Icon(Icons.assignment_outlined, size: 34, color: AppColors.outline),
+                      SizedBox(height: 8),
+                      Text(
+                        'No facility reports yet.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.onSurface,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'Submit a facility ticket to track maintenance updates in real time.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppColors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: _filteredIncidents.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final incident = _filteredIncidents[index];
+                    return _buildIncidentCard(incident);
+                  },
+                ),
               const SizedBox(height: 16),
 
               // Campus Dispatch Emergency Hotline Card
@@ -844,24 +918,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _buildIncidentCard(IncidentReport incident) {
     Color statusBg;
     Color statusText;
-    String statusLabel;
+    final statusLabel = incident.statusLabel;
 
-    switch (incident.status) {
-      case IncidentStatus.inProgress:
-        statusBg = AppColors.secondaryContainer;
-        statusText = AppColors.onSecondaryContainer;
-        statusLabel = 'In Progress';
-        break;
-      case IncidentStatus.resolved:
-        statusBg = AppColors.tertiaryContainer;
-        statusText = AppColors.tertiaryDark;
-        statusLabel = 'Completed';
-        break;
-      case IncidentStatus.pending:
-        statusBg = AppColors.errorContainer;
-        statusText = AppColors.onErrorContainer;
-        statusLabel = 'Pending Review';
-        break;
+    if (incident.verificationStatus == 'needsFollowUp') {
+      statusBg = AppColors.errorContainer;
+      statusText = AppColors.error;
+    } else {
+      switch (incident.status) {
+        case IncidentStatus.inProgress:
+          statusBg = AppColors.secondaryContainer;
+          statusText = AppColors.onSecondaryContainer;
+          break;
+        case IncidentStatus.resolved:
+          statusBg = AppColors.tertiaryContainer;
+          statusText = AppColors.tertiaryDark;
+          break;
+        case IncidentStatus.pending:
+          statusBg = AppColors.warningContainer;
+          statusText = AppColors.onWarningContainer;
+          break;
+      }
     }
 
     return GestureDetector(
@@ -885,6 +961,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           children: [
             // Top Location & Status
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(
@@ -903,12 +980,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           children: [
                             const Icon(Icons.pin_drop_rounded, size: 12, color: AppColors.primary),
                             const SizedBox(width: 4),
-                            Text(
-                              incident.location,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.primary,
+                            Flexible(
+                              child: Text(
+                                incident.location,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primary,
+                                ),
                               ),
                             ),
                           ],
@@ -931,18 +1012,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ],
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: statusBg,
-                    borderRadius: BorderRadius.circular(9999),
-                  ),
-                  child: Text(
-                    statusLabel,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: statusText,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: statusBg,
+                      borderRadius: BorderRadius.circular(9999),
+                    ),
+                    child: Text(
+                      statusLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: statusText,
+                      ),
                     ),
                   ),
                 ),
@@ -995,41 +1081,60 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 height: 1.3,
               ),
             ),
+            if (incident.imageUrl != null && incident.imageUrl!.trim().isNotEmpty) ...[
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.network(
+                  incident.imageUrl!.trim(),
+                  height: 120,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
 
             // Priority and time pill bar
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 22,
-                      height: 22,
-                      decoration: const BoxDecoration(
-                        color: AppColors.surfaceContainer,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Center(
-                        child: Text(
-                          incident.reportedBy.isNotEmpty ? incident.reportedBy.substring(0, 1) : 'U',
-                          style: const TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.primary,
+                Expanded(
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 22,
+                        height: 22,
+                        decoration: const BoxDecoration(
+                          color: AppColors.surfaceContainer,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Center(
+                          child: Text(
+                            incident.reportedBy.isNotEmpty ? incident.reportedBy.substring(0, 1) : 'U',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.primary,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${incident.reportedBy} • ${incident.timeAgo}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.onSurfaceVariant,
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '${incident.reportedBy} • ${incident.formattedSubmissionDate}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.onSurfaceVariant,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 Row(
                   children: [
@@ -1065,6 +1170,232 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildReportNotificationsSection() {
+    final unreadCount = widget.notifications.where((n) => !n.isRead).length;
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.surfaceContainerHigh),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: AppColors.tertiaryContainer,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.notifications_active_rounded,
+                  color: AppColors.tertiaryDark,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Text(
+                          'Report Notifications',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.onSurface,
+                          ),
+                        ),
+                        if (unreadCount > 0) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppColors.tertiaryDark,
+                              borderRadius: BorderRadius.circular(9999),
+                            ),
+                            child: Text(
+                              '$unreadCount new',
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const Text(
+                      'Updates for reports you submitted',
+                      style: TextStyle(fontSize: 11, color: AppColors.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: widget.notifications.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (context, index) =>
+                _buildNotificationCard(widget.notifications[index]),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNotificationCard(AppNotification notif) {
+    final awaiting = notif.needsReporterConfirmation;
+    final confirmed = notif.actionStatus == 'confirmed';
+    final reopened = notif.actionStatus == 'not_fixed';
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: awaiting
+            ? AppColors.tertiaryContainer.withValues(alpha: 0.3)
+            : AppColors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: awaiting
+              ? AppColors.tertiary.withValues(alpha: 0.45)
+              : AppColors.surfaceContainerHigh,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryFixed,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  '#${notif.incidentId}',
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.onPrimaryFixed,
+                  ),
+                ),
+              ),
+              Text(
+                _formatEmailDate(notif.createdAt),
+                style: const TextStyle(fontSize: 10, color: AppColors.outline),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            notif.incidentTitle,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: AppColors.onSurface,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            notif.message,
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.onSurfaceVariant,
+              height: 1.35,
+            ),
+          ),
+          if (awaiting) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () =>
+                        _handleResolutionResponse(notif, isConfirmed: true),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.tertiaryDark,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.check_circle_rounded, size: 16),
+                    label: const Text(
+                      'Confirm Resolved',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () =>
+                        _handleResolutionResponse(notif, isConfirmed: false),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.error,
+                      side: BorderSide(color: AppColors.error.withValues(alpha: 0.5)),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.report_problem_outlined, size: 16),
+                    label: const Text(
+                      'Still Not Fixed',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ] else if (confirmed) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'You confirmed this issue is resolved.',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: AppColors.tertiaryDark,
+              ),
+            ),
+          ] else if (reopened) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Reported as still not fixed • Technician notified for follow-up.',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: AppColors.error,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -1305,12 +1636,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     'Newly received facility and technician emails will appear here.',
                     style: TextStyle(fontSize: 11, color: AppColors.onSurfaceVariant),
                     textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 10),
-                  OutlinedButton.icon(
-                    onPressed: () => EmailService().resetInbox(),
-                    icon: const Icon(Icons.restore_rounded, size: 14),
-                    label: const Text('Reset Sample Emails', style: TextStyle(fontSize: 11)),
                   ),
                 ],
               ),
@@ -1555,18 +1880,46 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
                 const Divider(height: 1),
                 Expanded(
-                  child: _emails.isEmpty
+                  child: (_emails.isEmpty && widget.notifications.isEmpty)
                       ? const Center(
-                          child: Text('No emails found in inbox.'),
+                          child: Text('No notifications or emails yet.'),
                         )
-                      : ListView.separated(
+                      : ListView(
                           controller: scrollController,
                           padding: const EdgeInsets.all(16),
-                          itemCount: _emails.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 8),
-                          itemBuilder: (context, index) {
-                            return _buildEmailCard(_emails[index]);
-                          },
+                          children: [
+                            if (widget.notifications.isNotEmpty) ...[
+                              const Text(
+                                'Report Notifications',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.onSurface,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              for (final notif in widget.notifications) ...[
+                                _buildNotificationCard(notif),
+                                const SizedBox(height: 8),
+                              ],
+                              const SizedBox(height: 12),
+                            ],
+                            if (_emails.isNotEmpty) ...[
+                              const Text(
+                                'Campus Mailbox',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.onSurface,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              for (final email in _emails) ...[
+                                _buildEmailCard(email),
+                                const SizedBox(height: 8),
+                              ],
+                            ],
+                          ],
                         ),
                 ),
               ],

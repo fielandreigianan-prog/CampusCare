@@ -283,7 +283,7 @@ class _TicketDetailsScreenState extends State<TicketDetailsScreen> {
                             ),
                             const SizedBox(width: 5),
                             Text(
-                              _incident.status == IncidentStatus.resolved ? 'Resolved' : 'In Progress',
+                              _incident.statusLabel,
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
@@ -314,6 +314,18 @@ class _TicketDetailsScreenState extends State<TicketDetailsScreen> {
                               ),
                             ],
                           ),
+                        )
+                      else
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceContainer,
+                            borderRadius: BorderRadius.circular(9999),
+                          ),
+                          child: Text(
+                            '${_incident.urgencyLabel} Priority',
+                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.onSurfaceVariant),
+                          ),
                         ),
                     ],
                   ),
@@ -331,14 +343,29 @@ class _TicketDetailsScreenState extends State<TicketDetailsScreen> {
                     _incident.description,
                     style: const TextStyle(fontSize: 13, color: AppColors.onSurfaceVariant, height: 1.4),
                   ),
+                  if (_incident.imageUrl != null && _incident.imageUrl!.trim().isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.network(
+                        _incident.imageUrl!.trim(),
+                        height: 180,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   Row(
                     children: [
                       const Icon(Icons.schedule_rounded, size: 14, color: AppColors.outline),
                       const SizedBox(width: 4),
-                      Text(
-                        'Created ${_incident.createdTime} • ${_incident.timeAgo}',
-                        style: const TextStyle(fontSize: 11, color: AppColors.outline),
+                      Expanded(
+                        child: Text(
+                          'Submitted ${_incident.formattedSubmissionDate}',
+                          style: const TextStyle(fontSize: 11, color: AppColors.outline),
+                        ),
                       ),
                     ],
                   ),
@@ -527,14 +554,6 @@ class _TicketDetailsScreenState extends State<TicketDetailsScreen> {
                             ),
                           ],
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.call_rounded, size: 18, color: AppColors.primary),
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Calling ${_incident.reportedBy}...')),
-                            );
-                          },
-                        ),
                       ],
                     ),
                   ),
@@ -569,7 +588,10 @@ class _TicketDetailsScreenState extends State<TicketDetailsScreen> {
                               children: [
                                 Row(
                                   children: [
-                                    Text(_incident.assignedTech, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                                    Text(
+                                      _incident.assignedTech.isNotEmpty ? _incident.assignedTech : 'Unassigned Queue',
+                                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                                    ),
                                     const SizedBox(width: 6),
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
@@ -585,14 +607,6 @@ class _TicketDetailsScreenState extends State<TicketDetailsScreen> {
                               ],
                             ),
                           ],
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18, color: AppColors.primary),
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Direct dispatch message channel opened with ${_incident.assignedTech}.')),
-                            );
-                          },
                         ),
                       ],
                     ),
@@ -710,40 +724,55 @@ class _TicketDetailsScreenState extends State<TicketDetailsScreen> {
             ),
             const SizedBox(height: 14),
 
-            // Work Summary Banner
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppColors.primary, AppColors.primaryDark],
+            // Work Summary Banner (Real report details only)
+            if ((_incident.resolutionNotes != null &&
+                    _incident.resolutionNotes!.trim().isNotEmpty) ||
+                _incident.partsUsed.isNotEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [AppColors.primary, AppColors.primaryDark],
+                  ),
+                  borderRadius: BorderRadius.circular(16),
                 ),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: const [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'ESTIMATED RESOLUTION',
-                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white70, letterSpacing: 0.5),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'TECHNICIAN FIELD SUMMARY',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white70,
+                        letterSpacing: 0.5,
                       ),
-                      SizedBox(height: 2),
+                    ),
+                    const SizedBox(height: 4),
+                    if (_incident.resolutionNotes != null &&
+                        _incident.resolutionNotes!.trim().isNotEmpty)
                       Text(
-                        'Within 45 Minutes',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white),
+                        _incident.resolutionNotes!,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
                       ),
+                    if (_incident.partsUsed.isNotEmpty) ...[
+                      const SizedBox(height: 4),
                       Text(
-                        'Parts available: Spare drain trap & R410A canister',
-                        style: TextStyle(fontSize: 11, color: Colors.white70),
+                        'Parts Used: ${_incident.partsUsed.join(', ')}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Colors.white70,
+                        ),
                       ),
                     ],
-                  ),
-                  Icon(Icons.timer_rounded, size: 32, color: Colors.white70),
-                ],
+                  ],
+                ),
               ),
-            ),
             const SizedBox(height: 16),
 
             // Bottom Actions

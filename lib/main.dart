@@ -134,14 +134,18 @@ class _CampusCareAppState extends State<CampusCareApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'CampusCare CICT',
+      title: 'CampusCare',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       onGenerateRoute: _generateRoute,
       home: _isLoadingSession
           ? const _SplashScreen()
           : (_currentUser != null
-              ? MainShell(user: _currentUser, onSignOut: _signOut)
+              ? MainShell(
+                  key: ValueKey(_currentUser!.id),
+                  user: _currentUser,
+                  onSignOut: _signOut,
+                )
               : LoginScreen(onLoginSuccess: _signIn)),
     );
   }
@@ -153,28 +157,32 @@ class _SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
+    return Scaffold(
       backgroundColor: AppColors.background,
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Icons.domain_verification_rounded,
-              color: AppColors.primary,
-              size: 56,
+            ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Image.asset(
+                'assets/app_icon.png',
+                width: 84,
+                height: 84,
+                fit: BoxFit.cover,
+              ),
             ),
-            SizedBox(height: 16),
-            Text(
-              'CampusCare CICT',
+            const SizedBox(height: 16),
+            const Text(
+              'CampusCare',
               style: TextStyle(
-                fontSize: 18,
+                fontSize: 20,
                 fontWeight: FontWeight.w700,
                 color: AppColors.primary,
               ),
             ),
-            SizedBox(height: 8),
-            Text(
+            const SizedBox(height: 8),
+            const Text(
               'Verifying authentication session...',
               style: TextStyle(
                 fontSize: 12,

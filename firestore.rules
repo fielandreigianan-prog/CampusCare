@@ -9,12 +9,18 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
     }
 
+    function isUnassignedIncident() {
+      return !('assignedTechId' in resource.data)
+        || resource.data.assignedTechId == ''
+        || resource.data.assignedTechId == null;
+    }
+
     match /users/{userId} {
       allow read: if signedIn() && request.auth.uid == userId;
       allow create: if signedIn()
         && request.auth.uid == userId
         && request.resource.data.id == userId
-        && request.resource.data.role in ['student', 'faculty'];
+        && request.resource.data.role in ['student', 'faculty', 'technician'];
       allow update: if signedIn()
         && request.auth.uid == userId
         && request.resource.data.id == userId
@@ -25,18 +31,51 @@ service cloud.firestore {
     match /incidents/{incidentId} {
       allow create: if signedIn()
         && request.resource.data.reporterId == request.auth.uid
-        && currentUserRole() in ['student', 'faculty'];
+        && currentUserRole() in ['student', 'faculty', 'admin'];
       allow read: if signedIn()
         && (resource.data.reporterId == request.auth.uid
-          || (currentUserRole() == 'technician'
-            && resource.data.assignedTechId == request.auth.uid));
+          || currentUserRole() == 'admin'
+          || currentUserRole() == 'technician');
       allow update: if signedIn()
-        && currentUserRole() == 'technician'
-        && resource.data.assignedTechId == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['status', 'partsUsed', 'updatedBy', 'updatedAt'])
-        && request.resource.data.status in ['pending', 'inProgress', 'resolved']
-        && request.resource.data.updatedBy == request.auth.uid;
+        && (currentUserRole() == 'admin'
+          || (currentUserRole() == 'technician'
+            && (resource.data.assignedTechId == request.auth.uid || isUnassignedIncident())
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly([
+                'status',
+                'partsUsed',
+                'assignedTech',
+                'assignedTechId',
+                'verificationStatus',
+                'resolutionNotes',
+                'resolvedAt',
+                'updatedBy',
+                'updatedAt'
+              ])
+            && request.resource.data.status in ['pending', 'inProgress', 'resolved']
+            && request.resource.data.updatedBy == request.auth.uid)
+          || (resource.data.reporterId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly([
+                'status',
+                'verificationStatus',
+                'reporterFeedback',
+                'updatedBy',
+                'updatedAt'
+              ])
+            && request.resource.data.status in ['pending', 'inProgress', 'resolved']
+            && request.resource.data.verificationStatus in ['confirmed', 'needsFollowUp']
+            && request.resource.data.updatedBy == request.auth.uid));
+      allow delete: if false;
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if signedIn() && resource.data.recipientId == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.recipientId is string
+        && request.resource.data.recipientId.size() > 0;
+      allow update: if signedIn() && resource.data.recipientId == request.auth.uid;
       allow delete: if false;
     }
 

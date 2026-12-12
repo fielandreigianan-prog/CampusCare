@@ -194,22 +194,30 @@ class _ResolvedNotificationScreenState extends State<ResolvedNotificationScreen>
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
-                      children: const [
+                      children: [
                         Expanded(
                           child: Column(
                             children: [
-                              Text('Time Resolved', style: TextStyle(fontSize: 10, color: AppColors.onSurfaceVariant)),
-                              SizedBox(height: 2),
-                              Text('2:45 PM Today', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                              const Text('Submitted', style: TextStyle(fontSize: 10, color: AppColors.onSurfaceVariant)),
+                              const SizedBox(height: 2),
+                              Text(
+                                widget.incident.formattedSubmissionDate,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                              ),
                             ],
                           ),
                         ),
                         Expanded(
                           child: Column(
                             children: [
-                              Text('Turnaround Time', style: TextStyle(fontSize: 10, color: AppColors.onSurfaceVariant)),
-                              SizedBox(height: 2),
-                              Text('1h 35m', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.tertiaryDark)),
+                              const Text('Status', style: TextStyle(fontSize: 10, color: AppColors.onSurfaceVariant)),
+                              const SizedBox(height: 2),
+                              Text(
+                                widget.incident.statusLabel,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.tertiaryDark),
+                              ),
                             ],
                           ),
                         ),
@@ -286,10 +294,6 @@ class _ResolvedNotificationScreenState extends State<ResolvedNotificationScreen>
                             ),
                           ],
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.call_rounded, size: 18, color: AppColors.primary),
-                          onPressed: () {},
-                        ),
                       ],
                     ),
                   ),
@@ -304,28 +308,28 @@ class _ResolvedNotificationScreenState extends State<ResolvedNotificationScreen>
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
-                        Row(
+                      children: [
+                        const Row(
                           children: [
                             Icon(Icons.handyman_rounded, size: 16, color: AppColors.primary),
                             SizedBox(width: 6),
                             Text('Action Taken / Solution:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                           ],
                         ),
-                        SizedBox(height: 8),
-                        Text('• Replaced clogged drainage hose and cleared condenser line.', style: TextStyle(fontSize: 12, height: 1.3)),
-                        SizedBox(height: 4),
-                        Text('• Tested unit running at 18°C for 30 minutes with zero condensation leaks.', style: TextStyle(fontSize: 12, height: 1.3)),
-                        SizedBox(height: 4),
-                        Text('• Surrounding workspace and power-connected computer tables cleared and safe.', style: TextStyle(fontSize: 12, height: 1.3)),
-                        SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Icon(Icons.verified_user_rounded, size: 14, color: AppColors.tertiary),
-                            SizedBox(width: 4),
-                            Text('Passed CICT Safety & Hazard Inspection Checklist ✓', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.tertiaryDark)),
-                          ],
+                        const SizedBox(height: 8),
+                        Text(
+                          (widget.incident.resolutionNotes != null && widget.incident.resolutionNotes!.trim().isNotEmpty)
+                              ? widget.incident.resolutionNotes!
+                              : 'Issue marked resolved by ${widget.incident.assignedTech.isNotEmpty ? widget.incident.assignedTech : 'Technician Staff'}.',
+                          style: const TextStyle(fontSize: 12, height: 1.3),
                         ),
+                        if (widget.incident.partsUsed.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'Parts Used: ${widget.incident.partsUsed.join(', ')}',
+                            style: const TextStyle(fontSize: 12, height: 1.3),
+                          ),
+                        ],
                       ],
                     ),
                   ),
